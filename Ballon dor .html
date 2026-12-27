@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ballon d'Or Winner</title>
+<style>
+:root{color-scheme:dark;--bg:#0e0e10;--card:#1b1b1f;--line:#3b362a;--gold:#d9b65e;--light:#f3d98b;--text:#e9e5da;--muted:#9a958a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;padding:24px 16px 40px}
+main{max-width:440px;margin:0 auto}
+h1{font-family:Georgia,serif;font-size:32px;text-align:center;color:var(--light);margin:8px 0 4px}
+h2{font-family:Georgia,serif;font-size:20px;color:var(--gold);margin:28px 0 12px}
+.sub{text-align:center;color:var(--muted);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+label{display:block;font-size:14px;color:var(--muted);margin:10px 0 4px}
+input,select,button{width:100%;height:48px;border-radius:8px;font-size:16px}
+input,select{background:#26262b;border:1px solid var(--line);color:var(--light);padding:0 12px}
+button{background:var(--gold);border:0;color:#17130a;font-weight:700;margin-top:16px}
+#msg{min-height:20px;text-align:center;color:var(--light);margin:10px 0 0}
+#aviso{color:#ffb4a8;text-align:center;font-size:14px}
+.row{margin-bottom:10px}
+.top{display:flex;justify-content:space-between;font-size:15px;margin-bottom:4px}
+.bar{height:10px;background:#26262b;border-radius:5px;overflow:hidden}
+.bar div{height:100%;background:linear-gradient(90deg,#8d7029,var(--light))}
+.voto{border-bottom:1px solid var(--line);padding:10px 0}
+.voto b{color:var(--gold)}
+.voto span{display:block;color:var(--muted);font-size:14px;line-height:1.6}
+</style>
+</head>
+<body>
+<main>
+<h1>Ballon d'Or Winner</h1>
+<p class="sub">Escolha o seu top 5 do fute</p>
+<p id="aviso"></p>
+
+<div class="card">
+  <label for="nome">Seu nome</label>
+  <input id="nome" maxlength="30" placeholder="Digite seu nome">
+  <div id="picks"></div>
+  <button id="votar">Confirmar voto</button>
+  <p id="msg" aria-live="polite"></p>
+</div>
+
+<h2>Ranking</h2>
+<div id="ranking"></div>
+
+<h2>Quem votou em quem</h2>
+<div id="lista"></div>
+</main>
+
+<script>
+// COLE AQUI o endereço do seu banco do Firebase, entre as aspas
+const BANCO = "";
+
+const JOGADORES = ["Davi","Arthur Coreia","Arthur Gordo","Arthur Neguinho","Nicolas","Leite","Adrian","Biel","Vitão","Bruno","Ítalo","Caio","Ismael","Caxilito"];
+const $ = id => document.getElementById(id);
+const base = BANCO.replace(/\/+$/, "");
+let votos = {};
+
+for (let i = 1; i <= 5; i++) {
+  const l = document.createElement("label");
+  l.textContent = i + "º lugar";
+  l.htmlFor = "p" + i;
+  const s = document.createElement("select");
+  s.id = "p" + i;
+  s.add(new Option("Escolha um jogador", ""));
+  JOGADORES.forEach(j => s.add(new Option(j, j)));
+  $("picks").append(l, s);
+}
+
+function el(tag, classe, texto) {
+  const e = document.createElement(tag);
+  if (classe) e.className = classe;
+  if (texto) e.textContent = texto;
+  return e;
+}
+
+function desenhar() {
+  const pontos = {};
+  JOGADORES.forEach(j => pontos[j] = 0);
+  const lista = Object.values(votos);
+  lista.forEach(v => (v.top5 || []).forEach((j, i) => {
+    if (j in pontos) pontos[j] += 5 - i;
+  }));
+  const ordem = [...JOGADORES].sort((a, b) => pontos[b] - pontos[a]);
+  const max = pontos[ordem[0]] || 1;
+
+  $("ranking").replaceChildren(...ordem.map(j => {
+    const row = el("div", "row");
+    const top = el("div", "top");
+    const lider = pontos[j] > 0 && pontos[j] === pontos[ordem[0]];
+    top.append(el("span", "", (lider ? "🏆 " : "") + j), el("span", "", pontos[j] + " pts"));
+    const bar = el("div", "bar");
+    const fill = el("div");
+    fill.style.width = (pontos[j] / max * 100) + "%";
+    bar.append(fill);
+    row.append(top, bar);
+    return row;
+  }));
+
+  $("lista").replaceChildren(...lista.map(v => {
+    const d = el("div", "voto");
+    d.append(el("b", "", v.nome));
+    (v.top5 || []).forEach((j, i) => d.append(el("span", "", (i + 1) + "º " + j)));
+    return d;
+  }));
+  if (!lista.length) $("lista").textContent = "Ninguém votou ainda.";
+}
+
+async function carregar() {
+  try {
+    if (base) {
+      const r = await fetch(base + "/votos.json");
+      if (!r.ok) throw new Error();
+      votos = await r.json() || {};
+      $("aviso").textContent = "";
+    } else {
+      $("aviso").textContent = "Modo teste: falta ligar o banco. Os votos ficam só neste celular.";
+      try { votos = JSON.parse(localStorage.getItem("votos")) || {}; } catch (e) {}
+    }
+    desenhar();
+  } catch (e) {
+    $("aviso").textContent = "Não consegui carregar os votos. Confira o endereço e as regras do banco.";
+  }
+}
+
+$("votar").onclick = async () => {
+  const nome = $("nome").value.trim();
+  const top5 = [1,2,3,4,5].map(i => $("p" + i).value);
+  const chave = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  const falar = t => $("msg").textContent = t;
+
+  if (!nome) return falar("Digite seu nome.");
+  if (top5.includes("")) return falar("Escolha os 5 lugares.");
+  if (new Set(top5).size < 5) return falar("Não repita jogador.");
+
+  $("votar").disabled = true;
+  await carregar();
+  if (votos[chave]) {
+    falar("Esse nome já votou.");
+  } else {
+    try {
+      if (base) {
+        const r = await fetch(base + "/votos/" + chave + ".json", {
+          method: "PUT", body: JSON.stringify({ nome, top5 })
+        });
+        if (!r.ok) throw new Error();
+      }
+      votos[chave] = { nome, top5 };
+      if (!base) { try { localStorage.setItem("votos", JSON.stringify(votos)); } catch (e) {} }
+      desenhar();
+      falar("Voto de " + nome + " registrado!");
+    } catch (e) {
+      falar("Não deu pra salvar o voto. Tente de novo.");
+    }
+  }
+  $("votar").disabled = false;
+};
+
+carregar();
+setInterval(carregar, 8000);
+</script>
+</body>
+</html>
